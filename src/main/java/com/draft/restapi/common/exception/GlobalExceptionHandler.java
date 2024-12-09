@@ -166,15 +166,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             errorLog.setHttpStatusCode(status.value());
 
             try {
-                errorLog.setResponseBody(MaskUtils.maskJsonFields(OBJECT_MAPPER.writeValueAsString(responseObj)));
+                String responseBodyJson = OBJECT_MAPPER.writeValueAsString(responseObj);
+                responseBodyJson = MaskUtils.hasAutoMask() ? MaskUtils.maskJsonFields(responseBodyJson) : responseBodyJson;
+                errorLog.setResponseBody(responseBodyJson);
             } catch (Exception ignore) {
                 log.warn("Failed to serialize response body: {}", ignore.getMessage());
                 errorLog.setResponseBody("[Unserializable Response]");
             }
 
             String errorLogStr = OBJECT_MAPPER.writeValueAsString(errorLog);
-            errorLogStr = MaskUtils.maskJsonFields(errorLogStr);
-            errorLogStr = MaskUtils.maskLogFields(errorLogStr); // to ensure masking non-json errorMessage etc.
+            if (MaskUtils.hasAutoMask()) {
+                errorLogStr = MaskUtils.maskJsonFields(errorLogStr);
+                errorLogStr = MaskUtils.maskLogFields(errorLogStr); // to ensure masking non-json errorMessage etc.
+            }
             ERROR_LOGGER.error(errorLogStr);
         } catch (Exception e) { // do not affect main flow if errorLog saving fails
             log.warn("Failed to write errorLog to file: {}", e.getMessage(), e);

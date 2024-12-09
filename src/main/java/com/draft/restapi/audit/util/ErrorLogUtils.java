@@ -52,12 +52,17 @@ public final class ErrorLogUtils {
             errorLog.setMethodArguments((List<Map<String, String>>) servletRequest.getAttribute(CAPTURED_ARGS_KEY));
 
             try {
-                errorLog.setRequestHeaders(MaskUtils.maskJsonFields(OBJECT_MAPPER.writeValueAsString(RequestHelper.getRequestHeaders(servletRequest))));
+                String requestHeadersJson = OBJECT_MAPPER.writeValueAsString(RequestHelper.getRequestHeaders(servletRequest));
+                requestHeadersJson = MaskUtils.hasAutoMask() ? MaskUtils.maskJsonFields(requestHeadersJson) : requestHeadersJson;
+                errorLog.setRequestHeaders(requestHeadersJson);
             } catch (Exception ignore) {
                 errorLog.setRequestHeaders("[Unserializable Headers]");
             }
 
             try {
+                String requestHeadersJson = OBJECT_MAPPER.writeValueAsString(RequestHelper.getRequestHeaders(servletRequest));
+                requestHeadersJson = MaskUtils.hasAutoMask() ? MaskUtils.maskJsonFields(requestHeadersJson) : requestHeadersJson;
+                errorLog.setRequestHeaders(requestHeadersJson);
                 errorLog.setRequestBody(MaskUtils.maskJsonFields(RequestHelper.getRequestBody(servletRequest)));
             } catch (Exception ignore) {
                 errorLog.setRequestBody("[Unserializable Body]");

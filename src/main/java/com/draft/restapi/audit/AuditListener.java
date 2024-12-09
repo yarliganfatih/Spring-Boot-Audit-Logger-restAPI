@@ -96,7 +96,9 @@ public class AuditListener {
             }
             auditLog.setChanges(changesList);
 
-            AUDIT_LOGGER.info(MaskUtils.maskJsonFields(OBJECT_MAPPER.writeValueAsString(auditLog)));
+            String auditLogJson = OBJECT_MAPPER.writeValueAsString(auditLog);
+            auditLogJson = MaskUtils.hasAutoMask() ? MaskUtils.maskJsonFields(auditLogJson) : auditLogJson;
+            AUDIT_LOGGER.info(auditLogJson);
         } catch (Exception e) { // do not affect main flow if auditLog saving fails
             log.warn("Failed to write auditLog to file: {}", e.getMessage(), e);
             log.debug("Missing auditLog details: {}", auditLog);

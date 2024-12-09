@@ -1,10 +1,9 @@
 package com.draft.restapi.common.masking;
 
-import static com.draft.restapi.common.masking.MaskUtils.MASKED_VALUE;
-
 import java.util.Collections;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
 
 import com.draft.restapi.common.enums.CasePattern;
 import com.draft.restapi.common.helper.RegexHelper;
@@ -19,29 +18,29 @@ public enum MaskType {
     FULL(MaskUtils.FULL_MASKED_FIELDS) {
         @Override
         public String mask(String value) {
-            return (value == null || value.isEmpty()) ? value : MASKED_VALUE;
+            return (value == null || value.isEmpty()) ? value : MaskUtils.getReplacement();
         }
     },
     PARTIAL(MaskUtils.PARTIAL_MASKED_FIELDS) {
         @Override
         public String mask(String value) {
             if (value == null || value.isEmpty()) return value;
-            if (value.length() <= 4) return MASKED_VALUE;
-            return value.replaceAll("(?<=^.{2}).*(?=.{2}$)", MASKED_VALUE);
+            if (value.length() <= 4) return MaskUtils.getReplacement();
+            return value.replaceAll("(?<=^.{2}).*(?=.{2}$)", Matcher.quoteReplacement(MaskUtils.getReplacement()));
         }
     },
     PARTIAL_EMAIL(MaskUtils.PARTIAL_EMAIL_MASKED_FIELDS) {
         @Override
         public String mask(String value) {
             if (value == null || value.indexOf("@") < 4) return PARTIAL.mask(value);
-            return value.replaceAll("(?<=^.{2})[^@]+(?=[^@]@)", MASKED_VALUE);
+            return value.replaceAll("(?<=^.{2})[^@]+(?=[^@]@)", Matcher.quoteReplacement(MaskUtils.getReplacement()));
         }
     },
     PARTIAL_AUTH(MaskUtils.PARTIAL_AUTH_MASKED_FIELDS) {
         @Override
         public String mask(String value) {
             if (value == null || !value.contains(" ")) return PARTIAL.mask(value);
-            return value.replaceAll("(?<=^\\S+\\s)\\S+", MASKED_VALUE);            
+            return value.replaceAll("(?<=^\\S+\\s)\\S+", Matcher.quoteReplacement(MaskUtils.getReplacement()));
         }
     };
 
@@ -60,7 +59,9 @@ public enum MaskType {
         for (String maskedField : this.maskedFields) {
             boolean isMatch = maskedField.contains("*")
                     ? fieldName.toLowerCase(Locale.ENGLISH).matches("^" + RegexHelper.getWildcardPattern(maskedField) + "$")
-                    : CasePattern.equalsIgnoreCase(maskedField, fieldName);
+                    : MaskUtils.hasFuzzyMatch()
+                            ? CasePattern.equalsIgnoreCase(maskedField, fieldName)
+                            : maskedField.equalsIgnoreCase(fieldName);
             if (isMatch) return true;
         }
         return false;

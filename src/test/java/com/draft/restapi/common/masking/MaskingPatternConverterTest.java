@@ -73,6 +73,20 @@ public class MaskingPatternConverterTest {
     }
 
     @Test
+    void testLogObjectToString_withDisabledAutoMask(CapturedOutput output) {
+        try (MockedStatic<MaskUtils> mockedMaskUtils = Mockito.mockStatic(MaskUtils.class)) {
+            // simulate a masking error
+            mockedMaskUtils.when(() -> MaskUtils.hasAutoMask()).thenReturn(false);
+            
+            // logging should not be masked
+            mockService.logSensitiveData();
+
+            // output should contain the UNMASKED original string since auto-mask was disabled
+            assertTrue(output.getOut().contains("User has authorization: 'Bearer jwtToken' for access restAPI."));
+        }
+    }
+
+    @Test
     void testLog_caseMaskingError(CapturedOutput output) {
         try (MockedStatic<MaskUtils> mockedMaskUtils = Mockito.mockStatic(MaskUtils.class)) {
             // simulate a masking error
