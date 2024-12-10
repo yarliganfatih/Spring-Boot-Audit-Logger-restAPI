@@ -37,17 +37,16 @@ public class MaskingPatternConverter extends LogEventPatternConverter {
     @Override
     public void format(LogEvent event, StringBuilder toAppendTo) {
         String message = event.getMessage().getFormattedMessage();
-        if (message != null) {
-            try {
-                if (MaskUtils.hasAutoMask()) {
-                    message = MaskUtils.maskJsonFields(message);
-                    message = MaskUtils.maskLogFields(message);
-                }
-            } catch (Exception ex) {
-                saveMaskingErrorLog(ex, message);
-            } finally {
-                toAppendTo.append(message);
+        if (message == null) return;
+        try {
+            if (MaskUtils.hasAutoMask()) {
+                message = MaskUtils.maskJsonFields(message);
+                message = MaskUtils.maskLogFields(message);
             }
+        } catch (Exception ex) {
+            saveMaskingErrorLog(ex, message);
+        } finally {
+            toAppendTo.append(message);
         }
     }
 

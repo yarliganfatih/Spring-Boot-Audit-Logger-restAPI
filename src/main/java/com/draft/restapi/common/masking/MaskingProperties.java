@@ -21,10 +21,7 @@ public class MaskingProperties {
     @Getter
     @Setter
     public static class FieldRules {
-        private List<String> full = new ArrayList<>(MaskUtils.FULL_MASKED_FIELDS);
-        private List<String> partial = new ArrayList<>(MaskUtils.PARTIAL_MASKED_FIELDS);
-        private List<String> partialEmail = new ArrayList<>(MaskUtils.PARTIAL_EMAIL_MASKED_FIELDS);
-        private List<String> partialAuth = new ArrayList<>(MaskUtils.PARTIAL_AUTH_MASKED_FIELDS);
-        private List<String> excluded = new ArrayList<>(MaskUtils.UNMASKED_FIELDS);
+        private List<String> sensitive = new ArrayList<>(MaskUtils.SENSITIVE_FIELDS);
+        private List<String> excluded = new ArrayList<>(MaskUtils.EXCLUDED_FIELDS);
     }
 }

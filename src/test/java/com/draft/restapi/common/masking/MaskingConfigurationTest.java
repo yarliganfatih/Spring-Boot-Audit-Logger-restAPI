@@ -5,42 +5,45 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
-@SpringJUnitConfig(MaskingConfiguration.class)
-@TestPropertySource("classpath:application.properties")
-public class MaskingConfigurationTest {
-
-    @Autowired
-    private MaskingProperties baselineProperties;
+class MaskingConfigurationTest {
 
     @AfterEach
     void restoreBaselineProperties() {
-        MaskUtils.configure(baselineProperties);
+        MaskUtils.configure(new MaskingProperties());
     }
 
     @Test
-    void testConfigure_withDisabledAutoMask() {
-        withProperties(
-                "spring.application.masking.auto-mask=false",
-                "spring.application.masking.fields.full=password")
+    void disablesAutomaticMaskingFromConfiguration() {
+        withProperties("spring.application.masking.auto-mask=false")
                 .run(context -> {
                     assertFalse(context.getBean(MaskingProperties.class).isAutoMask());
+                    assertFalse(MaskUtils.hasAutoMask());
+                    // Check MaskingPatternConverterTest.testLogObjectToString_withDisabledAutoMask
                 });
     }
 
     @Test
-    void testConfigure_withDisabledFuzzyMatch() {
+    void configuresExactFieldMatching() {
         withProperties(
                 "spring.application.masking.fuzzy-match=false",
-                "spring.application.masking.fields.full=access-token")
+                "spring.application.masking.fields.sensitive=access-token")
                 .run(context -> {
                     assertFalse(context.getBean(MaskingProperties.class).isFuzzyMatch());
-                    assertEquals(MaskType.FULL, MaskType.by("access-token"));
-                    assertEquals(MaskType.NONE, MaskType.by("accessToken"));
+                    assertEquals("{\"access-token\":\"******\",\"accessToken\":\"visible\"}",
+                            MaskUtils.maskJsonFields("{\"access-token\":\"secret\",\"accessToken\":\"visible\"}"));
+                });
+    }
+
+    @Test
+    void configuresSensitiveAndExcludedFields() {
+        withProperties(
+                "spring.application.masking.fields.sensitive=*-key",
+                "spring.application.masking.fields.excluded=key,idempotency-key")
+                .run(context -> {
+                        assertEquals("{\"password-key\":\"******\",\"idempotency-key\":\"visible\",\"key\":\"visible\"}",
+                        MaskUtils.maskJsonFields("{\"password-key\":\"secret\",\"idempotency-key\":\"visible\",\"key\":\"visible\"}"));
                 });
     }
 
@@ -48,13 +51,13 @@ public class MaskingConfigurationTest {
     void testConfigure_withReplacementProperty() {
         withProperties(
                 "spring.application.masking.replacement=######",
-                "spring.application.masking.fields.full=password",
-                "spring.application.masking.fields.partial=customer-name")
+                "spring.application.masking.fields.sensitive=password")
                 .run(context -> {
                     assertEquals("######", context.getBean(MaskingProperties.class).getReplacement());
-                    assertEquals("######", MaskType.FULL.mask("secret"));
-                    assertEquals("ab######xy", MaskType.PARTIAL.mask("abcdefxy"));
-                    assertEquals(MaskType.PARTIAL, MaskType.by("customer-name"));
+                    assertEquals("######", MaskUtils.maskValue("secret"));
+                    assertEquals("######", MaskUtils.maskFieldValue("password", "secret"));
+                    assertEquals("password=######", MaskUtils.maskLogFields("password=secret"));
+                    assertEquals("{\"password\":\"######\"}", MaskUtils.maskJsonFields("{\"password\":\"secret\"}"));
                 });
     }
 

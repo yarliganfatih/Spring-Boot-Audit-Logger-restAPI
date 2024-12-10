@@ -27,7 +27,6 @@ import com.draft.restapi.audit.document.FieldChange;
 import com.draft.restapi.audit.dto.AuditLogEvent;
 import com.draft.restapi.auth.entity.User;
 import com.draft.restapi.common.filter.TraceFilter;
-import com.draft.restapi.common.masking.MaskType;
 import com.draft.restapi.common.masking.MaskUtils;
 
 @Slf4j
@@ -90,7 +89,7 @@ public class AuditListener {
                     String changedPath = change.has("path") ? change.get("path").asText() : "ALL";
                     String fieldName = changedPath.substring(changedPath.lastIndexOf("/") + 1);
                     String previousValue = change.has("value") ? change.get("value").asText() : null;
-                    String maskedPreviousValue = MaskType.by(fieldName).mask(previousValue);
+                    String maskedPreviousValue = MaskUtils.maskFieldValue(fieldName, previousValue);
                     changesList.add(new FieldChange(fieldName, maskedPreviousValue));
                 }
             }

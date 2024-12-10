@@ -5,7 +5,7 @@ import com.draft.restapi.auth.entity.dto.UserFilter;
 import com.draft.restapi.auth.mapper.UserMapper;
 import com.draft.restapi.auth.service.UserService;
 import com.draft.restapi.common.exception.ResourceNotFoundException;
-import com.draft.restapi.common.masking.MaskType;
+import com.draft.restapi.common.masking.MaskUtils;
 import com.draft.restapi.common.payload.PageDto;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -105,7 +105,7 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
         log.debug("Deleting user with id: {}, username: {}, email: {}", 
-                userId, user.getUsername(), MaskType.PARTIAL_EMAIL.mask(user.getEmail()));
+                userId, user.getUsername(), MaskUtils.maskValue(user.getEmail()));
 
         if (purge) {
             userRepository.delete(user);

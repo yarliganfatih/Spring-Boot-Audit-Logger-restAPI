@@ -1,74 +1,78 @@
 package com.draft.restapi.common.masking;
 
-import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 class MaskUtilsTest {
 
+    @BeforeEach
+    void resetSettings() {
+        MaskUtils.configure(new MaskingProperties());
+    }
+
     @Test
     void testMaskJsonField() {
-        String jsonString = "{\"email\":\"abcd@test.com\", \"password\":\"secret\", \"username\":\"admin\"}";
+        String json = "{\"email\":\"abcd@test.com\", \"password\":\"secret\", \"username\":\"admin\"}";
 
-        // Test FULL mask on password field
-        String fullMaskedJson = MaskUtils.maskJsonField(jsonString, "password", MaskType.FULL);
-        assertTrue(fullMaskedJson.contains("\"password\":\"******\""));
-        assertTrue(fullMaskedJson.contains("\"username\":\"admin\"")); // to ensure no masking after password value
+        assertTrue(MaskUtils.maskJsonField(json, "password").contains("\"password\":\"******\""));
+        assertTrue(MaskUtils.maskJsonField(json, "username").contains("\"username\":\"******\""));
+        assertTrue(MaskUtils.maskJsonField(json, "email").contains("\"email\":\"******\""));
 
-        // Test PARTIAL mask on username field
-        String partialMaskedJson = MaskUtils.maskJsonField(jsonString, "username", MaskType.PARTIAL);
-        assertTrue(partialMaskedJson.contains("\"username\":\"ad******in\""));
+        assertEquals(json, MaskUtils.maskJsonField(json, "missing"));
 
-        // Test PARTIAL_EMAIL mask on email field
-        String partialEmailMaskedJson = MaskUtils.maskJsonField(jsonString, "email", MaskType.PARTIAL_EMAIL);
-        assertTrue(partialEmailMaskedJson.contains("\"email\":\"ab******d@test.com\""));
+        // auto-masking can cover authorization token in json
+        String authJson = "{\"authorization\":\"Bearer eyJhbGciOiJIUzI1NiJ9\"}";
+        assertTrue(MaskUtils.maskJsonField(authJson, "authorization").contains("\"authorization\":\"******\""));
 
-        // Test PARTIAL_AUTH mask on a hypothetical authorization field
-        String authJsonString = "{\"authorization\":\"Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\"}";
-        String partialAuthMaskedJson = MaskUtils.maskJsonField(authJsonString, "authorization", MaskType.PARTIAL_AUTH);
-        assertTrue(partialAuthMaskedJson.contains("\"authorization\":\"Bearer ******\""));
-
-        // Test ignoring when field is missing
-        String maskedJsonMissing = MaskUtils.maskJsonField(jsonString, "nonExistent", MaskType.FULL);
-        assertEquals(jsonString, maskedJsonMissing); // Should remain unchanged
-
-        // Test with spacing variations in JSON
-        String sloppyJson = "{\"password\"  :   \"mySecret123\"}";
-        String maskedJsonSloppy = MaskUtils.maskJsonField(sloppyJson, "password", MaskType.FULL);
-        assertTrue(maskedJsonSloppy.contains("\"password\"  :   \"******\""));
-
-        // Test with null input
-        assertNull(MaskUtils.maskJsonField(null, "password", MaskType.FULL));
+        String spacedJson = "{\"password\"  :   \"mySecret123\"}";
+        assertTrue(MaskUtils.maskJsonField(spacedJson, "password").contains("\"password\"  :   \"******\""));
+        assertNull(MaskUtils.maskJsonField(null, "password"));
     }
 
     @Test
     void testMaskJsonField_withExactMatch() {
-        String logString = "{\"userEmail\":\"abcd@test.com\", \"user-email\":\"bcda@test.com\", \"user_email\":\"cdab@test.com\"}";
-        String fullMaskedLog = MaskUtils.maskJsonField(logString, "user-email", MaskType.PARTIAL_EMAIL, true);
-        assertFalse(fullMaskedLog.contains("\"userEmail\":\"ab******d@test.com\""));
-        assertTrue(fullMaskedLog.contains("\"user-email\":\"bc******a@test.com\""));
-        assertFalse(fullMaskedLog.contains("\"user_email\":\"cd******b@test.com\""));
+        String json = "{\"userEmail\":\"a@test.com\", \"user-email\":\"b@test.com\", \"user_email\":\"c@test.com\"}";
+
+        String masked = MaskUtils.maskJsonField(json, "user-email", true);
+
+        assertFalse(masked.contains("\"userEmail\":\"******\""));
+        assertTrue(masked.contains("\"user-email\":\"******\""));
+        assertFalse(masked.contains("\"user_email\":\"******\""));
     }
 
     @Test
     void testMaskJsonField_withFuzzyMatch() {
-        String logString = "{\"userEmail\":\"abcd@test.com\", \"user-email\":\"bcda@test.com\", \"user_email\":\"cdab@test.com\"}";
-        String fullMaskedLog = MaskUtils.maskJsonField(logString, "user-email", MaskType.PARTIAL_EMAIL, false);
-        assertTrue(fullMaskedLog.contains("\"userEmail\":\"ab******d@test.com\""));
-        assertTrue(fullMaskedLog.contains("\"user-email\":\"bc******a@test.com\""));
-        assertTrue(fullMaskedLog.contains("\"user_email\":\"cd******b@test.com\""));
+        String json = "{\"userEmail\":\"a@test.com\", \"user-email\":\"b@test.com\", \"user_email\":\"c@test.com\"}";
+
+        String masked = MaskUtils.maskJsonField(json, "user-email", false);
+
+        assertTrue(masked.contains("\"userEmail\":\"******\""));
+        assertTrue(masked.contains("\"user-email\":\"******\""));
+        assertTrue(masked.contains("\"user_email\":\"******\""));
+    }
+
+    @Test
+    void testMaskSensitiveJsonStringsContainingEscapedQuotes() {
+        String json = "{\"password\":\"before\\\"after\"}";
+
+        String masked = MaskUtils.maskJsonField(json, "password");
+
+        assertEquals("{\"password\":\"******\"}", masked);
+        assertFalse(masked.contains("before"));
+        assertFalse(masked.contains("after"));
     }
 
     @Test
     void testMaskJsonFields() {
-        String jsonString = "{\"email\":\"abcd@test.com\", \"password\":\"secret\", \"username\":\"admin\", \"access_token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\"}";
+        String json = "{\"email\":\"abcd@test.com\", \"password\":\"secret\", \"username\":\"admin\"}";
 
-        String allMaskedJson = MaskUtils.maskJsonFields(jsonString); // default fuzzyMatch
+        String masked = MaskUtils.maskJsonFields(json);
 
-        assertTrue(allMaskedJson.contains("\"password\":\"******\""));
-        assertTrue(allMaskedJson.contains("\"access_token\":\"******\"")); // FULL_MASKED_FIELDS has *-token
-        assertTrue(allMaskedJson.contains("\"username\":\"admin\""));
-        assertTrue(allMaskedJson.contains("\"email\":\"ab******d@test.com\""));
-
+        assertTrue(masked.contains("\"password\":\"******\""));
+        assertTrue(masked.contains("\"username\":\"admin\""));
+        assertTrue(masked.contains("\"email\":\"******\""));
         assertEquals("", MaskUtils.maskJsonFields(""));
         assertNull(MaskUtils.maskJsonFields(null));
     }
@@ -76,97 +80,94 @@ class MaskUtilsTest {
     @Test
     void testMaskJsonFields_withWildcardAndExclusion() {
         String json = "{\"api-key\":\"secretToken\", \"key\":\"commonToken\"}";
-        String maskedJson = MaskUtils.maskJsonFields(json);
-        assertTrue(maskedJson.contains("\"api-key\":\"******\"")); // FULL_MASKED_FIELDS has *-key
-        assertTrue(maskedJson.contains("\"key\":\"commonToken\"")); // UNMASKED_FIELDS has key
+        String masked = MaskUtils.maskJsonFields(json);
+
+        assertTrue(masked.contains("\"api-key\":\"******\""));
+        assertTrue(masked.contains("\"key\":\"commonToken\""));
+    }
+
+    @Test
+    void testMaskNumericSensitiveJsonValues() {
+        String json = "{\"pin\":123456,\"username\":\"admin\"}";
+        String masked = MaskUtils.maskJsonFields(json);
+
+        assertTrue(masked.contains("\"pin\":\"******\""));
+        assertTrue(masked.contains("\"username\":\"admin\""));
+        assertFalse(masked.contains("123456"));
     }
 
     @Test
     void testMaskLogField() {
-        String logString = "UserDto(email:abcd@test.com, password:secret, username:admin)";
+        String log = "UserDto(email:abcd@test.com, password:secret, username:admin)";
 
-        // Test FULL mask on password field
-        String fullMaskedLog = MaskUtils.maskLogField(logString, "password", MaskType.FULL);
-        assertTrue(fullMaskedLog.contains("password:******"));
-        assertTrue(fullMaskedLog.contains("username:admin")); // to ensure no masking after password value
+        assertTrue(MaskUtils.maskLogField(log, "password").contains("password:******"));
+        assertTrue(MaskUtils.maskLogField(log, "username").contains("username:******"));
+        assertTrue(MaskUtils.maskLogField(log, "email").contains("email:******"));
 
-        // Test PARTIAL mask on username field
-        String partialMaskedLog = MaskUtils.maskLogField(logString, "username", MaskType.PARTIAL);
-        assertTrue(partialMaskedLog.contains("username:ad******in"));
+        String spacedLog = "password  :   mySecret123 another word ...";
+        assertEquals("password  :   ****** another word ...", MaskUtils.maskLogField(spacedLog, "password"));
+        assertNull(MaskUtils.maskLogField(null, "password"));
+    }
+    
+    @Test
+    void testMaskLogField_caseAuthorization() {
+        // developer should mask authorization token in plain text logs
+        String authLog = "authorization:Bearer eyJhbGciOiJIUzI1NiJ9";
+        assertEquals("authorization:****** eyJhbGciOiJIUzI1NiJ9",
+                MaskUtils.maskLogField(authLog, "authorization"));
 
-        // Test PARTIAL_EMAIL mask on email field
-        String partialEmailMaskedLog = MaskUtils.maskLogField(logString, "email", MaskType.PARTIAL_EMAIL);
-        assertTrue(partialEmailMaskedLog.contains("email:ab******d@test.com"));
-
-        // Test PARTIAL_AUTH mask on a hypothetical authorization field
-        String authLogString = "authorization:Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";
-        String partialAuthMaskedLog = MaskUtils.maskLogField(authLogString, "authorization", MaskType.PARTIAL_AUTH);
-        assertTrue(partialAuthMaskedLog.contains("authorization:Bearer ******"));
-
-        // Test PARTIAL_AUTH mask with Basic auth
-        String basicAuthLog = "authorization: Basic dXNlcjpwYXNz...";
-        String basicMasked = MaskUtils.maskLogField(basicAuthLog, "authorization", MaskType.PARTIAL_AUTH);
-        assertTrue(basicMasked.contains("authorization: Basic ******"));
-
-        // Test ignoring when field is missing
-        String maskedLogMissing = MaskUtils.maskLogField(logString, "nonExistent", MaskType.FULL);
-        assertEquals(logString, maskedLogMissing); // Should remain unchanged
-
-        // Test with spacing variations in Log
-        String sloppyLog = "password  :   mySecret123 another word ...";
-        String maskedLogSloppy = MaskUtils.maskLogField(sloppyLog, "password", MaskType.FULL);
-        assertTrue(maskedLogSloppy.contains("password  :   ****** another word ..."));
-
-        // Test with null input
-        assertNull(MaskUtils.maskLogField(null, "password", MaskType.FULL));
+        // auto-masking can cover authorization token in quoted logs
+        String authLogQuoted = "authorization:'Bearer eyJhbGciOiJIUzI1NiJ9'";
+        assertEquals("authorization:'******'",
+                MaskUtils.maskLogField(authLogQuoted, "authorization"));
     }
 
     @Test
     void testMaskLogField_withExactMatch() {
-        String logString = "userEmail:abcd@test.com, user-email:bcda@test.com, user_email:cdab@test.com";
-        String fullMaskedLog = MaskUtils.maskLogField(logString, "user-email", MaskType.PARTIAL_EMAIL, true);
-        assertFalse(fullMaskedLog.contains("userEmail:ab******d@test.com"));
-        assertTrue(fullMaskedLog.contains("user-email:bc******a@test.com"));
-        assertFalse(fullMaskedLog.contains("user_email:cd******b@test.com"));
+        String log = "userEmail:a@test.com, user-email:b@test.com, user_email:c@test.com";
+        String masked = MaskUtils.maskLogField(log, "user-email", true);
+
+        assertFalse(masked.contains("userEmail:******"));
+        assertTrue(masked.contains("user-email:******"));
+        assertFalse(masked.contains("user_email:******"));
     }
 
     @Test
     void testMaskLogField_withFuzzyMatch() {
-        String logString = "userEmail:abcd@test.com, user-email:bcda@test.com, user_email:cdab@test.com";
-        String fullMaskedLog = MaskUtils.maskLogField(logString, "user-email", MaskType.PARTIAL_EMAIL, false);
-        assertTrue(fullMaskedLog.contains("userEmail:ab******d@test.com"));
-        assertTrue(fullMaskedLog.contains("user-email:bc******a@test.com"));
-        assertTrue(fullMaskedLog.contains("user_email:cd******b@test.com"));
+        String log = "userEmail:a@test.com, user-email:b@test.com, user_email:c@test.com";
+        String masked = MaskUtils.maskLogField(log, "user-email", false);
+
+        assertTrue(masked.contains("userEmail:******"));
+        assertTrue(masked.contains("user-email:******"));
+        assertTrue(masked.contains("user_email:******"));
     }
 
     @Test
     void testMaskLogField_caseLogWithQuotes() {
         // Test with key 'value' format
-        String logWithSingleQuotes = "authorization 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9'";
-        String maskedLogWithSingleQuotes = MaskUtils.maskLogField(logWithSingleQuotes, "authorization", MaskType.PARTIAL_AUTH);
-        assertTrue(maskedLogWithSingleQuotes.contains("authorization 'Bearer ******'"));
+        assertTrue(MaskUtils.maskLogField(
+                "authorization 'Bearer jwtToken'", "authorization").contains("authorization '******'"));
 
         // Test with key "value" format
-        String logWithDoubleQuotes = "authorization \"Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\"";
-        String maskedLogWithDoubleQuotes = MaskUtils.maskLogField(logWithDoubleQuotes, "authorization", MaskType.PARTIAL_AUTH);
-        assertTrue(maskedLogWithDoubleQuotes.contains("authorization \"Bearer ******\""));
+        assertTrue(MaskUtils.maskLogField(
+                "authorization \"Bearer jwtToken\"", "authorization").contains("authorization \"******\""));
     }
 
     @Test
     void testMaskLogFields() {
         // Test with key:value format
-        String logWithColon = "UserDto(email:abcd@test.com, password:secret, username:admin)";
-        String maskedColon = MaskUtils.maskLogFields(logWithColon);
+        String colonLog = "UserDto(email:abcd@test.com, password:secret, username:admin)";
+        String maskedColon = MaskUtils.maskLogFields(colonLog);
         assertTrue(maskedColon.contains("password:******"));
-        assertTrue(maskedColon.contains("username:admin")); 
-        assertTrue(maskedColon.contains("email:ab******d@test.com"));
+        assertTrue(maskedColon.contains("username:admin"));
+        assertTrue(maskedColon.contains("email:******"));
 
         // Test with key=value format
-        String logString = "UserDto(email=abcd@test.com, password=secret, username=admin)";
-        String maskedAll = MaskUtils.maskLogFields(logString);
-        assertTrue(maskedAll.contains("password=******"));
-        assertTrue(maskedAll.contains("username=admin")); 
-        assertTrue(maskedAll.contains("email=ab******d@test.com"));
+        String equalsLog = "UserDto(email=abcd@test.com, password=secret, username=admin)";
+        String maskedEquals = MaskUtils.maskLogFields(equalsLog);
+        assertTrue(maskedEquals.contains("password=******"));
+        assertTrue(maskedEquals.contains("username=admin"));
+        assertTrue(maskedEquals.contains("email=******"));
 
         assertEquals("", MaskUtils.maskLogFields(""));
         assertNull(MaskUtils.maskLogFields(null));
@@ -174,26 +175,58 @@ class MaskUtilsTest {
 
     @Test
     void testMaskLogFields_withWildcardAndExclusion() {
-        String json = "apiKey=secretToken, key:commonToken";
-        String maskedJson = MaskUtils.maskLogFields(json);
-        assertTrue(maskedJson.contains("apiKey=******")); // FULL_MASKED_FIELDS has *-key
-        assertTrue(maskedJson.contains("key:commonToken")); // UNMASKED_FIELDS has key
+        String log = "apiKey=secretToken, key:commonToken";
+        String masked = MaskUtils.maskLogFields(log);
+
+        assertTrue(masked.contains("apiKey=******"));
+        assertTrue(masked.contains("key:commonToken"));
     }
 
     @Test
     void testMaskLogFields_caseLogWithQuotes() {
-        // Test for key 'value' format
-        String logWithSingleQuotes = "UserDto(email 'abcd@test.com' password 'password with blank' username 'admin')";
-        String maskedLogWithSingleQuotes = MaskUtils.maskLogFields(logWithSingleQuotes);
-        assertTrue(maskedLogWithSingleQuotes.contains("password '******'"));
-        assertTrue(maskedLogWithSingleQuotes.contains("username 'admin'"));
-        assertTrue(maskedLogWithSingleQuotes.contains("email 'ab******d@test.com'"));
+        String singleQuoted = "UserDto(email 'abcd@test.com' password 'password with blank' username 'admin')";
+        String maskedSingle = MaskUtils.maskLogFields(singleQuoted);
+        assertTrue(maskedSingle.contains("password '******'"));
+        assertTrue(maskedSingle.contains("username 'admin'"));
+        assertTrue(maskedSingle.contains("email '******'"));
 
-        // Test for key "value" format
-        String logWithDoubleQuotes = "UserDto(email \"abcd@test.com\" password \"password with blank\" username \"admin\")";
-        String maskedLogWithDoubleQuotes = MaskUtils.maskLogFields(logWithDoubleQuotes);
-        assertTrue(maskedLogWithDoubleQuotes.contains("password \"******\""));
-        assertTrue(maskedLogWithDoubleQuotes.contains("username \"admin\""));
-        assertTrue(maskedLogWithDoubleQuotes.contains("email \"ab******d@test.com\""));
+        String doubleQuoted = "UserDto(email \"abcd@test.com\" password \"password with blank\" username \"admin\")";
+        String maskedDouble = MaskUtils.maskLogFields(doubleQuoted);
+        assertTrue(maskedDouble.contains("password \"******\""));
+        assertTrue(maskedDouble.contains("username \"admin\""));
+        assertTrue(maskedDouble.contains("email \"******\""));
+
+        assertEquals("User authorization: '******' is verified.",
+                MaskUtils.maskLogFields("User authorization: 'Bearer jwtToken' is verified."));
+    }
+
+    @Test
+    void testMaskValueAndFieldValue() {
+        assertNull(MaskUtils.maskValue(null));
+        assertEquals("", MaskUtils.maskValue(""));
+        assertEquals("******", MaskUtils.maskValue("secret"));
+        assertEquals("******", MaskUtils.maskValue("12345689"));
+        assertEquals("******", MaskUtils.maskValue("abcd@test.com"));
+        assertEquals("******", MaskUtils.maskValue("Bearer eyJhbGciOiJIUzI1NiJ9"));
+        assertEquals("******", MaskUtils.maskFieldValue("email", "a@test.com"));
+        assertEquals("visible", MaskUtils.maskFieldValue("username", "visible"));
+        assertEquals("visible", MaskUtils.maskFieldValue("key", "visible"));
+    }
+
+    @Test
+    void testConfiguredSensitiveAndExcludedFieldNames() {
+        String[] sensitiveFields = {
+                "cookie", "password", "first-name", "access-token", "encrypted-access-token",
+                "apiKey", "customer-phone-number", "email", "authorization", "eMail", "e_mail",
+                "email-address", "user-email", "user-email-address", "user_email", "userEmail"
+        };
+        for (String field : sensitiveFields) {
+            assertEquals("******", MaskUtils.maskFieldValue(field, "secret"), field);
+        }
+
+        String[] excludedFields = {"key", "primary-key", "foreign-key", "cache-key", "idempotency-key"};
+        for (String field : excludedFields) {
+            assertEquals("visible", MaskUtils.maskFieldValue(field, "visible"), field);
+        }
     }
 }

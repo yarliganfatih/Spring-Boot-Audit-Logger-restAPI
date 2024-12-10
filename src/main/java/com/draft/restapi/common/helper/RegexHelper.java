@@ -2,11 +2,18 @@ package com.draft.restapi.common.helper;
 
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.Collection;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+
+import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
+
+import com.draft.restapi.common.enums.CasePattern;
 
 @Slf4j
 public class RegexHelper {
@@ -36,18 +43,40 @@ public class RegexHelper {
     }
 
     public static String getJsonPattern(Set<String> fieldNames) {
-        String fieldNamesPatternMatch = fieldNames.stream()
-                .map(field -> field.contains("*") ? getWildcardPattern(field) : Pattern.quote(field))
-                .collect(Collectors.joining("|")); // OR operator for regex
-        return "(?i)(\"(" + fieldNamesPatternMatch + ")\"\\s*:\\s*\")([^\"]+)(\")";
+        return "(?i)(\"(" + getFieldNamesPattern(fieldNames) + ")\"\\s*:\\s*)(?:\"((?:\\\\.|[^\"\\\\])*)\"|(-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)(?=\\s*[,}]))";
     }
 
-    private static final String AUTH_SCHEMES = "(?:Bearer|Basic|Digest|OAuth|Token)";
-
     public static String getLogPattern(Set<String> fieldNames) {
-        String fieldNamesPatternMatch = fieldNames.stream()
+        return "(?i)\\b(" + getFieldNamesPattern(fieldNames) + ")(\\s*[=:]\\s*|\\s+)(['\"]?)([^\\s,)\\]]+|.*?)\\3(?=[,)\\]]|\\s|$)";
+    }
+
+    private static String getFieldNamesPattern(Set<String> fieldNames) {
+        return fieldNames.stream()
                 .map(field -> field.contains("*") ? getWildcardPattern(field) : Pattern.quote(field))
-                .collect(Collectors.joining("|")); // OR operator for regex
-        return "(?i)\\b(" + fieldNamesPatternMatch + ")(\\s*[=:]\\s*|\\s+)(['\"]?)(" + AUTH_SCHEMES + "\\s+[^\\s,)\\]]+|[^\\s,)\\]]+|.*?)\\3(?=[,)\\]]|\\s|$)";
+                .collect(Collectors.joining("|"));
+    }
+
+    public static boolean matchesAny(Collection<String> patterns, String fieldName, boolean fuzzyMatch) {
+        if (fieldName == null) return false;
+        for (String pattern : patterns) {
+            if (pattern.contains("*") && fieldName.toLowerCase(Locale.ENGLISH)
+                    .matches("^" + RegexHelper.getWildcardPattern(pattern) + "$")) return true;
+            if (!pattern.contains("*") && (fuzzyMatch
+                    ? CasePattern.equalsIgnoreCase(pattern, fieldName)
+                    : pattern.equalsIgnoreCase(fieldName))) return true;
+        }
+        return false;
+    }
+
+    public static String replaceMatches(String text, Set<String> fields, boolean exactMatch,
+            Function<Set<String>, String> pattern, Function<Matcher, String> replacement) {
+        if (StringUtils.isEmpty(text) || CollectionUtils.isEmpty(fields)) return text;
+        Matcher matcher = Pattern.compile(pattern.apply(fields)).matcher(text);
+        StringBuffer result = new StringBuffer();
+        while (matcher.find()) {
+            matcher.appendReplacement(result, Matcher.quoteReplacement(replacement.apply(matcher)));
+        }
+        matcher.appendTail(result);
+        return result.toString();
     }
 }
