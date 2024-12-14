@@ -2,6 +2,7 @@ package com.draft.restapi.common.exception;
 
 import com.draft.restapi.common.payload.ApiResponse;
 import com.draft.restapi.common.payload.ValidationError;
+import com.draft.restapi.common.payload.ValidationErrorFactory;
 import com.draft.restapi.common.masking.MaskUtils;
 
 import org.springframework.http.HttpHeaders;
@@ -27,6 +28,8 @@ import org.springframework.lang.Nullable;
 
 import com.draft.restapi.audit.dto.ErrorLogEvent;
 import com.draft.restapi.audit.util.ErrorLogUtils;
+
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mapping.PropertyReferenceException;
@@ -47,6 +50,9 @@ import java.util.stream.Collectors;
 @ControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger ERROR_LOGGER = LoggerFactory.getLogger("ERROR_LOGGER");
+
+    @Autowired
+    private ValidationErrorFactory validationErrorFactory;
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
             .registerModule(new JavaTimeModule())
@@ -74,7 +80,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<ApiResponse<Object>> handlePropertyReferenceException(PropertyReferenceException ex, WebRequest request) {
         log.warn(ex.getMessage());
         ApiResponse<Object> response = ApiResponse.error("Invalid request, Please check your input and try again.");
-        response.setValidationErrors(Collections.singletonList(new ValidationError(ex)));
+        response.setValidationErrors(Collections.singletonList(validationErrorFactory.create(ex)));
         return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
     }
 
@@ -83,7 +89,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         log.warn(ex.getMessage());
         ApiResponse<Object> response = ApiResponse.error("Invalid request, Please check your input and try again.");
         List<ValidationError> validationErrors = ex.getConstraintViolations().stream()
-                .map(ValidationError::new).collect(Collectors.toList());
+                .map(validationErrorFactory::create).collect(Collectors.toList());
         response.setValidationErrors(validationErrors);
         return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
     }
@@ -96,25 +102,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         String dbErrorMessage = ex.getMostSpecificCause().getMessage();
         if (ex.getCause() instanceof org.hibernate.exception.ConstraintViolationException) {
             if (dbErrorMessage.contains("Duplicate") || dbErrorMessage.contains("_unique_")) {
-                DuplicateKeyException duplicateKeyEx = new DuplicateKeyException(dbErrorMessage, ex.getCause());
-                ValidationError validationError = new ValidationError(duplicateKeyEx);
-                response.setValidationErrors(Collections.singletonList(validationError));
+                response.setValidationErrors(Collections.singletonList(
+                        validationErrorFactory.create(new DuplicateKeyException(dbErrorMessage, ex.getCause()))));
                 status = HttpStatus.CONFLICT;
             } else if (dbErrorMessage.contains("REFERENCES") || dbErrorMessage.contains("_foreign_")) {
-                ForeignKeyException foreignKeyEx = new ForeignKeyException(dbErrorMessage, ex.getCause());
-                ValidationError validationError = new ValidationError(foreignKeyEx);
-                response.setValidationErrors(Collections.singletonList(validationError));
+                response.setValidationErrors(Collections.singletonList(
+                        validationErrorFactory.create(new ForeignKeyException(dbErrorMessage, ex.getCause()))));
                 status = HttpStatus.CONFLICT;
             } else if (dbErrorMessage.contains("NULL") || dbErrorMessage.contains("null")) {
-                NotNullableException notNullableEx = new NotNullableException(dbErrorMessage, ex.getCause());
-                ValidationError validationError = new ValidationError(notNullableEx);
-                response.setValidationErrors(Collections.singletonList(validationError));
+                response.setValidationErrors(Collections.singletonList(
+                        validationErrorFactory.create(new NotNullableException(dbErrorMessage, ex.getCause()))));
             }
         } else if (ex.getCause() instanceof org.hibernate.exception.DataException) {
             if (dbErrorMessage.contains("truncation") || dbErrorMessage.contains("too long")) {
-                DataTruncationException truncationEx = new DataTruncationException(dbErrorMessage, ex.getCause());
-                ValidationError validationError = new ValidationError(truncationEx);
-                response.setValidationErrors(Collections.singletonList(validationError));
+                response.setValidationErrors(Collections.singletonList(
+                        validationErrorFactory.create(new DataTruncationException(dbErrorMessage, ex.getCause()))));
             }
         }
         return new ResponseEntity<>(response, status);
@@ -131,22 +133,22 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         if (ex instanceof MethodArgumentNotValidException) {
             MethodArgumentNotValidException validationEx = (MethodArgumentNotValidException) ex;
             List<ValidationError> validationErrors = validationEx.getBindingResult().getFieldErrors().stream()
-                    .map(fieldError -> new ValidationError(fieldError)).collect(Collectors.toList());
+                    .map(validationErrorFactory::create).collect(Collectors.toList());
             response.setValidationErrors(validationErrors);
         } else if (ex instanceof BindException) {
             BindException bindEx = (BindException) ex;
             List<ValidationError> validationErrors = bindEx.getBindingResult().getFieldErrors().stream()
-                    .map(ValidationError::new).collect(Collectors.toList());
+                    .map(validationErrorFactory::create).collect(Collectors.toList());
             response.setValidationErrors(validationErrors);
         } else if (ex instanceof MissingServletRequestParameterException) {
-            MissingServletRequestParameterException paramEx = (MissingServletRequestParameterException) ex;
-            response.setValidationErrors(Collections.singletonList(new ValidationError(paramEx)));
+            response.setValidationErrors(Collections.singletonList(
+                    validationErrorFactory.create((MissingServletRequestParameterException) ex)));
         } else if (ex instanceof MissingServletRequestPartException) {
-            MissingServletRequestPartException partEx = (MissingServletRequestPartException) ex;
-            response.setValidationErrors(Collections.singletonList(new ValidationError(partEx)));
+            response.setValidationErrors(Collections.singletonList(
+                    validationErrorFactory.create((MissingServletRequestPartException) ex)));
         } else if (ex instanceof MethodArgumentTypeMismatchException) {
-            MethodArgumentTypeMismatchException typeEx = (MethodArgumentTypeMismatchException) ex;
-            response.setValidationErrors(Collections.singletonList(new ValidationError(typeEx)));
+            response.setValidationErrors(Collections.singletonList(
+                    validationErrorFactory.create((MethodArgumentTypeMismatchException) ex)));
         }
         return new ResponseEntity<>(response, status);
     }
