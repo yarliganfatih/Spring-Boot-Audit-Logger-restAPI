@@ -38,8 +38,20 @@ public class ApiResponse<T> implements Serializable {
         return response;
     }
 
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public static <T> ApiResponse<T> success(PageDto<T> pageDto, String message) {
+        ApiResponse response = new ApiResponse(true, message, pageDto.getContent());
+        pageDto.setContent(null);
+        response.setPage(pageDto);
+        return response;
+    }
+
     public static <T> ApiResponse<T> success(T data, String message) {
         return new ApiResponse<>(true, message, data);
+    }
+
+    public static <T> ApiResponse<T> success(String message) {
+        return new ApiResponse<>(true, message, null);
     }
 
     public static <T> ApiResponse<T> error(String message) {

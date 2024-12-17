@@ -4,6 +4,7 @@ import com.draft.restapi.common.payload.ApiResponse;
 import com.draft.restapi.common.payload.ValidationError;
 import com.draft.restapi.common.payload.ValidationErrorFactory;
 import com.draft.restapi.common.masking.MaskUtils;
+import com.draft.restapi.common.i18n.MessageService;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -52,6 +53,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger ERROR_LOGGER = LoggerFactory.getLogger("ERROR_LOGGER");
 
     @Autowired
+    private MessageService messages;
+
+    @Autowired
     private ValidationErrorFactory validationErrorFactory;
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
@@ -60,26 +64,26 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ApiResponse<Object>> handleResourceNotFoundException(ResourceNotFoundException ex, WebRequest request) {
-        ApiResponse<Object> response = ApiResponse.error(ex.getMessage());
+        ApiResponse<Object> response = ApiResponse.error(messages.get("error.resource-not-found"));
         return new ResponseEntity<>(response, HttpStatus.NOT_FOUND);
     }
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ApiResponse<Object>> handleAccessDeniedException(AccessDeniedException ex, WebRequest request) {
-        ApiResponse<Object> response = ApiResponse.error("Access Denied, You don't have permission to access this resource");
+        ApiResponse<Object> response = ApiResponse.error(messages.get("error.access-denied"));
         return new ResponseEntity<>(response, HttpStatus.FORBIDDEN);
     }
 
     @ExceptionHandler(RequestRejectedException.class)
     public ResponseEntity<ApiResponse<Object>> handleRequestRejectedException(RequestRejectedException ex, WebRequest request, HttpServletRequest servletRequest) {
-        ApiResponse<Object> response = ApiResponse.error(ex.getMessage());
+        ApiResponse<Object> response = ApiResponse.error(messages.get("error.request-rejected"));
         return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
     }
 
     @ExceptionHandler(PropertyReferenceException.class)
     public ResponseEntity<ApiResponse<Object>> handlePropertyReferenceException(PropertyReferenceException ex, WebRequest request) {
         log.warn(ex.getMessage());
-        ApiResponse<Object> response = ApiResponse.error("Invalid request, Please check your input and try again.");
+        ApiResponse<Object> response = ApiResponse.error(messages.get("error.invalid-request"));
         response.setValidationErrors(Collections.singletonList(validationErrorFactory.create(ex)));
         return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
     }
@@ -87,7 +91,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ApiResponse<Object>> handleConstraintViolationException(ConstraintViolationException ex, WebRequest request) {
         log.warn(ex.getMessage());
-        ApiResponse<Object> response = ApiResponse.error("Invalid request, Please check your input and try again.");
+        ApiResponse<Object> response = ApiResponse.error(messages.get("error.invalid-request"));
         List<ValidationError> validationErrors = ex.getConstraintViolations().stream()
                 .map(validationErrorFactory::create).collect(Collectors.toList());
         response.setValidationErrors(validationErrors);
@@ -97,7 +101,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiResponse<Object>> handleDataIntegrityViolationException(DataIntegrityViolationException ex, WebRequest request) {
         log.warn(ex.getMessage());
-        ApiResponse<Object> response = ApiResponse.error("Invalid request, There is data integrity violation.");
+        ApiResponse<Object> response = ApiResponse.error(messages.get("error.data-integrity"));
         HttpStatus status = HttpStatus.BAD_REQUEST;
         String dbErrorMessage = ex.getMostSpecificCause().getMessage();
         if (ex.getCause() instanceof org.hibernate.exception.ConstraintViolationException) {
@@ -126,10 +130,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @NonNull
     protected ResponseEntity<Object> handleExceptionInternal(@NonNull Exception ex, @Nullable Object body, @NonNull HttpHeaders headers, @NonNull HttpStatus status, @NonNull WebRequest request) {
         log.warn(ex.getMessage());
-        String errorMessage = ErrorMessageConstants.EXCEPTION_MESSAGES.getOrDefault(
-                ex.getClass().getSimpleName(),
-                "Invalid request, Please check your input and try again.");
-        ApiResponse<Object> response = ApiResponse.error(errorMessage);
+        String messageKey = ErrorMessageConstants.EXCEPTION_MESSAGES.getOrDefault(
+                ex.getClass().getSimpleName(), ErrorMessageConstants.DEFAULT_MESSAGE_KEY);
+        ApiResponse<Object> response = ApiResponse.error(messages.get(messageKey));
         if (ex instanceof MethodArgumentNotValidException) {
             MethodArgumentNotValidException validationEx = (MethodArgumentNotValidException) ex;
             List<ValidationError> validationErrors = validationEx.getBindingResult().getFieldErrors().stream()
@@ -156,7 +159,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(Exception.class) // rest of unhandled exceptions
     public ResponseEntity<ApiResponse<Object>> handleExceptions(Exception ex, WebRequest request, HttpServletRequest servletRequest) {
         log.error("An unexpected error occurred: {}", ex.getMessage());
-        ApiResponse<Object> response = ApiResponse.error("An unexpected error occurred, Please try again later");
+        ApiResponse<Object> response = ApiResponse.error(messages.get("error.unexpected"));
         saveErrorLog(ex, servletRequest, response, HttpStatus.INTERNAL_SERVER_ERROR);
         return new ResponseEntity<>(response, HttpStatus.INTERNAL_SERVER_ERROR);
     }

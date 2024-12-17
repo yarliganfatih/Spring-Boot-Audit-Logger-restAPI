@@ -2,6 +2,7 @@ package com.draft.restapi.common.payload;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.stereotype.Component;
@@ -17,9 +18,13 @@ import com.draft.restapi.common.exception.DataTruncationException;
 import com.draft.restapi.common.exception.ForeignKeyException;
 import com.draft.restapi.common.exception.NotNullableException;
 import com.draft.restapi.common.helper.RegexHelper;
+import com.draft.restapi.common.i18n.MessageService;
 
 @Component
 public class ValidationErrorFactory {
+
+    @Autowired
+    private MessageService messages;
 
     public ValidationError create(FieldError fieldError) {
         String message = fieldError.getDefaultMessage();
@@ -48,7 +53,7 @@ public class ValidationErrorFactory {
                 .field("sort")
                 .rejectedValue(ex.getPropertyName())
                 .code("invalidProperty")
-                .message(ex.getMessage())
+                .message(messages.get("validation.invalid-property"))
                 .build();
     }
 
@@ -57,7 +62,7 @@ public class ValidationErrorFactory {
                 .field(fieldFrom(ex))
                 .rejectedValue(rejectedValueFrom(ex))
                 .code("duplicate")
-                .message("Value already exists")
+                .message(messages.get("validation.duplicate"))
                 .build();
     }
 
@@ -66,7 +71,7 @@ public class ValidationErrorFactory {
                 .field(fieldFrom(ex))
                 .rejectedValue(null)
                 .code("referenceViolation")
-                .message("Cannot be performed because of reference")
+                .message(messages.get("validation.reference-violation"))
                 .build();
     }
 
@@ -75,7 +80,7 @@ public class ValidationErrorFactory {
                 .field(fieldFrom(ex))
                 .rejectedValue(null)
                 .code("notNullable")
-                .message("Missing required field")
+                .message(messages.get("validation.not-null"))
                 .build();
     }
 
@@ -84,7 +89,7 @@ public class ValidationErrorFactory {
                 .field(fieldFrom(ex))
                 .rejectedValue(null)
                 .code("dataTruncation")
-                .message("Cannot exceed maximum length")
+                .message(messages.get("validation.data-truncation"))
                 .build();
     }
 
@@ -93,7 +98,7 @@ public class ValidationErrorFactory {
                 .field(ex.getParameterName())
                 .rejectedValue(null)
                 .code("missingParam")
-                .message("Missing required parameter")
+                .message(messages.get("validation.missing-parameter"))
                 .build();
     }
 
@@ -102,7 +107,7 @@ public class ValidationErrorFactory {
                 .field(ex.getRequestPartName())
                 .rejectedValue(null)
                 .code("missingPart")
-                .message("Missing required part")
+                .message(messages.get("validation.missing-part"))
                 .build();
     }
 
@@ -118,7 +123,7 @@ public class ValidationErrorFactory {
     private String customizeErrorMsg(TypeMismatchException ex) {
         Class<?> requiredTypeClass = ex.getRequiredType();
         String requiredType = requiredTypeClass != null ? requiredTypeClass.getSimpleName() : "Unknown";
-        return "Invalid value for parameter, expected type: " + requiredType;
+        return messages.get("validation.type-mismatch", requiredType);
     }
 
     private String fieldFrom(DuplicateKeyException ex) {

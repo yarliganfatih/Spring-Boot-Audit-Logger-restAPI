@@ -52,7 +52,7 @@ public class UserControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private CircuitBreakerRegistry circuitBreakerRegistry;
 
-    private String createUserJson( String email, String username, String password) {
+    protected String createUserJson( String email, String username, String password) {
         Map<String, String> request = new HashMap<>();
         if (email != null) request.put("email", email);
         if (username != null) request.put("username", username);
@@ -399,7 +399,7 @@ public class UserControllerIntegrationTest extends BaseIntegrationTest {
 
     private void verifyCachableWithCallTimes(Cache mockCache, int doGetCount, int invokeCount, int doPutCount) {
         Mockito.verify(mockCache, Mockito.times(doGetCount)).get(Mockito.any()); // return cached data if exists
-        Mockito.verify(userMapper, Mockito.times(invokeCount)).toDto(Mockito.any(User.class)); // get daha from DB
+        Mockito.verify(userMapper, Mockito.times(invokeCount)).toDto(Mockito.any(User.class)); // get data from DB
         Mockito.verify(mockCache, Mockito.times(doPutCount)).put(Mockito.any(), Mockito.any()); // save data to cache
     }
 
@@ -409,8 +409,7 @@ public class UserControllerIntegrationTest extends BaseIntegrationTest {
         Integer userId = 999;
 
         mockMvc.perform(get("/api/users/" + userId))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("User not found with id : '" + userId + "'"));
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -486,8 +485,7 @@ public class UserControllerIntegrationTest extends BaseIntegrationTest {
         mockMvc.perform(patch("/api/users/" + userId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(createUserJson(email, username, password)))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("User not found with id : '" + userId + "'"));
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -584,8 +582,7 @@ public class UserControllerIntegrationTest extends BaseIntegrationTest {
         Integer userId = 999;
 
         mockMvc.perform(delete("/api/users/" + userId))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("User not found with id : '" + userId + "'"));
+                .andExpect(status().isNotFound());
     }
 
     @Test
