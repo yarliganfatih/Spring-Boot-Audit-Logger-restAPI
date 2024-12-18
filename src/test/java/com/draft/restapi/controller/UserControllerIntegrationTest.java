@@ -15,13 +15,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.Collections;
-import java.util.Map;
-import java.util.HashMap;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.cache.Cache;
-import org.springframework.cache.CacheManager;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.jdbc.Sql;
@@ -36,7 +32,6 @@ import com.draft.restapi.auth.entity.dto.UserDto;
 import com.jayway.jsonpath.JsonPath;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 
 @SuppressWarnings("null")
 @Sql(scripts = {"classpath:db/sql/insert-user-data.sql" }, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
@@ -44,21 +39,7 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 public class UserControllerIntegrationTest extends BaseIntegrationTest {
 
     @SpyBean
-    private CacheManager cacheManager;
-
-    @SpyBean
     private UserMapper userMapper;
-
-    @Autowired
-    private CircuitBreakerRegistry circuitBreakerRegistry;
-
-    protected String createUserJson( String email, String username, String password) {
-        Map<String, String> request = new HashMap<>();
-        if (email != null) request.put("email", email);
-        if (username != null) request.put("username", username);
-        if (password != null) request.put("password", password);
-        return asJsonString(request);
-    }
 
     @Test
     @WithMockUser(username = "user", roles = { "user" })
@@ -360,6 +341,7 @@ public class UserControllerIntegrationTest extends BaseIntegrationTest {
     public void testGetUser_fromCache_redisFailover_withCircuitBreaker(CapturedOutput output) throws Exception {
         Integer userId = 2;
         CircuitBreaker circuitBreaker = circuitBreakerRegistry.circuitBreaker("redisCache");
+        circuitBreaker.reset(); // for test isolation
         Assumptions.assumeTrue(CircuitBreaker.State.CLOSED == circuitBreaker.getState());
 
         // simulate redis failure with circuit breaking for caching is not usable, fallback to normal process (Source of Truth)
@@ -393,7 +375,8 @@ public class UserControllerIntegrationTest extends BaseIntegrationTest {
             // Verify that CircuitBreakerCache was triggered directly bypassing Spring's CacheErrorHandler (Line Protection 1)
             Assertions.assertTrue(output.getOut().contains("Redis cache GET failed for key '2' on cache 'null'. Falling back without cache."));
         } finally {
-            circuitBreaker.transitionToClosedState();
+            Mockito.reset(cacheManager);
+            circuitBreaker.reset();
         }
     }
 

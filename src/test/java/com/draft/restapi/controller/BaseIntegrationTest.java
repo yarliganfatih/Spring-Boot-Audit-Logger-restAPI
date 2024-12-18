@@ -9,16 +9,19 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.cache.CacheManager;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LoggerContext;
@@ -26,10 +29,11 @@ import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.Configuration;
 import org.apache.logging.log4j.core.LogEvent;
 
-import com.draft.restapi.audit.repository.AuditLogElasticRepository;
 import com.draft.restapi.common.ratelimit.RateLimitingService;
 import com.draft.restapi.RestapiApplication;
 import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 
 @SuppressWarnings("null")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -44,12 +48,16 @@ public abstract class BaseIntegrationTest {
     
     @Autowired
     protected ObjectMapper objectMapper;
- 
-    @MockBean
-    protected AuditLogElasticRepository auditLogElasticRepository;
+
+    @SpyBean
+    protected CacheManager cacheManager;
 
     @Autowired
-    protected CacheManager cacheManager;
+    @Qualifier("idempotencyCacheManager")
+    protected CacheManager idempotencyCacheManager;
+
+    @Autowired
+    protected CircuitBreakerRegistry circuitBreakerRegistry;
 
     @Autowired
     protected RateLimitingService rateLimitingService;
@@ -80,9 +88,21 @@ public abstract class BaseIntegrationTest {
         if (cacheManager.getCacheNames() != null) {
             cacheManager.getCacheNames().forEach(cacheName -> cacheManager.getCache(cacheName).clear());
         }
+        if (idempotencyCacheManager.getCacheNames() != null) {
+            idempotencyCacheManager.getCacheNames().forEach(
+                    cacheName -> idempotencyCacheManager.getCache(cacheName).clear());
+        }
         if (rateLimitingService != null) {
             rateLimitingService.clearLocalBuckets();
         }
+    }
+
+    protected String createUserJson( String email, String username, String password) {
+        Map<String, String> request = new HashMap<>();
+        if (email != null) request.put("email", email);
+        if (username != null) request.put("username", username);
+        if (password != null) request.put("password", password);
+        return asJsonString(request);
     }
 
     protected void assertAuditLogs(String entityName, Long entityId, String expectedOperation) {
